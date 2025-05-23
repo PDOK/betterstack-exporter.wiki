@@ -1,0 +1,427 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>cmd: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/PDOK/betterstack-exporter/cmd/main.go (0.0%)</option>
+				
+				<option value="file1">github.com/PDOK/betterstack-exporter/internal/betterstack/client.go (0.0%)</option>
+				
+				<option value="file2">github.com/PDOK/betterstack-exporter/internal/metrics/metrics_updater.go (0.0%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package main
+
+import (
+        "log"
+        "net/http"
+        "os"
+        "time"
+
+        "github.com/PDOK/betterstack-exporter/internal/betterstack"
+        "github.com/PDOK/betterstack-exporter/internal/metrics"
+        "github.com/go-co-op/gocron/v2"
+        "github.com/google/uuid"
+        "github.com/iancoleman/strcase"
+        "github.com/prometheus/client_golang/prometheus/promhttp"
+        "github.com/urfave/cli/v2"
+)
+
+const (
+        APITokenFlag       = "api-token"
+        BindAddressFlag    = "bind-address"
+        ScrapeIntervalFlag = "scrape-interval"
+        PageSizeFlag       = "page-size"
+)
+
+var (
+        cliFlags = []cli.Flag{
+                &amp;cli.StringFlag{
+                        Name:     APITokenFlag,
+                        Usage:    "The API token to authenticate with Better Stack.",
+                        EnvVars:  []string{strcase.ToScreamingSnake(APITokenFlag)},
+                        Required: true,
+                },
+                &amp;cli.StringFlag{
+                        Name:    BindAddressFlag,
+                        Usage:   "The TCP network address addr that is listened on.",
+                        Value:   ":8080",
+                        EnvVars: []string{strcase.ToScreamingSnake(BindAddressFlag)},
+                },
+                &amp;cli.IntFlag{
+                        Name:    PageSizeFlag,
+                        Usage:   "The number of monitors to request per page (max 250).",
+                        Value:   50,
+                        EnvVars: []string{strcase.ToScreamingSnake(PageSizeFlag)},
+                },
+                &amp;cli.IntFlag{
+                        Name:    ScrapeIntervalFlag,
+                        Usage:   "The interval in seconds between scraping of monitor statuses.",
+                        Value:   60,
+                        EnvVars: []string{strcase.ToScreamingSnake(ScrapeIntervalFlag)},
+                },
+        }
+)
+
+func main() <span class="cov0" title="0">{
+        app := cli.NewApp()
+        app.HelpName = "Better Stack Exporter"
+        app.Name = "betterstack-exporter"
+        app.Usage = "Collects Better Stack uptime statuses and exports as Prometheus metrics"
+        app.Flags = cliFlags
+        app.Action = func(c *cli.Context) error </span><span class="cov0" title="0">{
+                config := betterstack.Config{
+                        APIToken: c.String(APITokenFlag),
+                        PageSize: c.Int(PageSizeFlag),
+                }
+                client := betterstack.NewClient(config)
+                metricsUpdater := metrics.NewUpdater(client)
+                scheduler, err := gocron.NewScheduler()
+                if err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+                <span class="cov0" title="0">_, err = scheduler.NewJob(
+                        gocron.DurationJob(time.Second*time.Duration(c.Int(ScrapeIntervalFlag))), // default: check monitors every minute
+                        gocron.NewTask(metricsUpdater.UpdatePromMetrics),
+                        gocron.WithName("updating metrics"),
+                        gocron.WithSingletonMode(gocron.LimitModeReschedule),
+                        gocron.WithStartAt(gocron.WithStartImmediately()),
+                        gocron.WithEventListeners(
+                                gocron.AfterJobRunsWithError(func(jobID uuid.UUID, jobName string, err error) </span><span class="cov0" title="0">{
+                                        log.Printf("%s (%s) errored: %s", jobName, jobID, err.Error())
+                                }</span>)))
+                <span class="cov0" title="0">if err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+                <span class="cov0" title="0">scheduler.Start()
+
+                http.Handle("/metrics", promhttp.Handler())
+                server := &amp;http.Server{
+                        Addr:              c.String(BindAddressFlag),
+                        ReadHeaderTimeout: 10 * time.Second,
+                }
+                return server.ListenAndServe()</span>
+        }
+
+        <span class="cov0" title="0">err := app.Run(os.Args)
+        if err != nil </span><span class="cov0" title="0">{
+                log.Fatal(err)
+        }</span>
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package betterstack
+
+import (
+        "encoding/json"
+        "fmt"
+        "io"
+        "net/http"
+        "time"
+)
+
+const (
+        betterStackBaseURL  = "https://uptime.betterstack.com"
+        HeaderAuthorization = "Authorization"
+        HeaderAccept        = "Accept"
+        HeaderContentType   = "Content-Type"
+        HeaderUserAgent     = "User-Agent"
+        MediaTypeJSON       = "application/json"
+)
+
+type Client struct {
+        httpClient *http.Client
+        config     Config
+}
+
+type Config struct {
+        APIToken string
+        PageSize int
+}
+
+type Monitor struct {
+        ID                string
+        URL               string
+        PronounceableName string
+        Status            string
+}
+
+// Maps the relevant subset of fields from the 'list monitors' API
+type MonitorListResponse struct {
+        Data []struct {
+                ID         string `json:"id"`
+                Attributes *struct {
+                        URL               string `json:"url"`
+                        PronounceableName string `json:"pronounceable_name"`
+                        Status            string `json:"status"`
+                } `json:"attributes"`
+        } `json:"data"`
+        Pagination *struct {
+                First string `json:"first"`
+                Last  string `json:"last"`
+                Prev  string `json:"prev"`
+                Next  string `json:"next"`
+        } `json:"pagination"`
+}
+
+func NewClient(config Config) Client <span class="cov0" title="0">{
+        if config.PageSize &lt; 1 </span><span class="cov0" title="0">{
+                config.PageSize = 50 // default https://betterstack.com/docs/uptime/api/pagination/
+        }</span>
+        <span class="cov0" title="0">if config.PageSize &gt; 250 </span><span class="cov0" title="0">{
+                config.PageSize = 250 // maximum https://betterstack.com/docs/uptime/api/pagination/
+        }</span>
+        <span class="cov0" title="0">return Client{
+                config:     config,
+                httpClient: &amp;http.Client{Timeout: time.Duration(5) * time.Minute},
+        }</span>
+}
+
+func (c Client) execRequest(req *http.Request, expectedStatus int) (*http.Response, error) <span class="cov0" title="0">{
+        req.Header.Set(HeaderAuthorization, "Bearer "+c.config.APIToken)
+        req.Header.Set(HeaderAccept, MediaTypeJSON)
+        req.Header.Set(HeaderContentType, MediaTypeJSON)
+        req.Header.Add(HeaderUserAgent, "betterstack-exporter")
+
+        resp, err := c.httpClient.Do(req)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">if resp.StatusCode != expectedStatus </span><span class="cov0" title="0">{
+                defer resp.Body.Close()
+                result, _ := io.ReadAll(resp.Body)
+                return nil, fmt.Errorf("got status %d, expected %d. Body: %b", resp.StatusCode, expectedStatus, result)
+        }</span>
+        <span class="cov0" title="0">return resp, nil</span> // caller should close resp.Body!
+}
+
+func (c Client) listMonitors() (*MonitorListResponse, error) <span class="cov0" title="0">{
+        // Make HTTP request to the list monitors URL
+        url := fmt.Sprintf("%s/api/v2/monitors?per_page=%d", betterStackBaseURL, c.config.PageSize)
+        req, err := http.NewRequest(http.MethodGet, url, nil)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">resp, err := c.execRequest(req, http.StatusOK)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">defer resp.Body.Close()
+
+        // Parse response
+        var monitors MonitorListResponse
+        err = json.NewDecoder(resp.Body).Decode(&amp;monitors)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">return &amp;monitors, nil</span>
+}
+
+func (c Client) ListMonitors() ([]Monitor, error) <span class="cov0" title="0">{
+        result := []Monitor{}
+        monitors, err := c.listMonitors()
+        if err != nil </span><span class="cov0" title="0">{
+                return []Monitor{}, err
+        }</span>
+        <span class="cov0" title="0">for </span><span class="cov0" title="0">{
+                for _, monitor := range monitors.Data </span><span class="cov0" title="0">{
+                        result = append(result, Monitor{
+                                ID:                monitor.ID,
+                                PronounceableName: monitor.Attributes.PronounceableName,
+                                URL:               monitor.Attributes.URL,
+                                Status:            monitor.Attributes.Status,
+                        })
+                }</span>
+                <span class="cov0" title="0">if !monitors.hasNext() </span><span class="cov0" title="0">{
+                        break</span> // exit infinite loop
+                }
+                <span class="cov0" title="0">monitors, err = monitors.next(c)
+                if err != nil </span><span class="cov0" title="0">{
+                        return []Monitor{}, err
+                }</span>
+        }
+        <span class="cov0" title="0">return result, nil</span>
+}
+
+func (m MonitorListResponse) hasNext() bool <span class="cov0" title="0">{
+        return m.Pagination != nil &amp;&amp; m.Pagination.Next != ""
+}</span>
+
+func (m MonitorListResponse) next(client Client) (*MonitorListResponse, error) <span class="cov0" title="0">{
+        if !m.hasNext() </span><span class="cov0" title="0">{
+                return nil, nil
+        }</span>
+
+        // Make HTTP request to the next URL
+        <span class="cov0" title="0">req, err := http.NewRequest(http.MethodGet, m.Pagination.Next, nil)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">resp, err := client.execRequest(req, http.StatusOK)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">defer resp.Body.Close()
+
+        // Parse response
+        var nextPage MonitorListResponse
+        err = json.NewDecoder(resp.Body).Decode(&amp;nextPage)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">return &amp;nextPage, nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package metrics
+
+import (
+        "github.com/PDOK/betterstack-exporter/internal/betterstack"
+        "github.com/prometheus/client_golang/prometheus"
+        "github.com/prometheus/client_golang/prometheus/promauto"
+)
+
+var (
+        statusCodes = map[string]float64{
+                "down":        0,
+                "maintenance": 1,
+                "up":          2,
+                "paused":      3,
+                "pending":     4,
+                "validating":  5,
+        }
+)
+
+type Updater struct {
+        client                   betterstack.Client
+        betterStackMonitorStatus *prometheus.GaugeVec
+}
+
+func NewUpdater(client betterstack.Client) *Updater <span class="cov0" title="0">{
+        betterStackMonitorStatus := promauto.NewGaugeVec(
+                prometheus.GaugeOpts{
+                        Name: "betterstack_monitor_status",
+                        Help: "The current status of the check (0: down, 1: maintenance, 2: up, 3: paused, 4: pending, 5: validating)",
+                },
+                []string{
+                        "id",
+                        "pronouncable_name",
+                        "url",
+                },
+        )
+        return &amp;Updater{
+                client:                   client,
+                betterStackMonitorStatus: betterStackMonitorStatus,
+        }
+}</span>
+
+func (u *Updater) UpdatePromMetrics() error <span class="cov0" title="0">{
+        monitors, err := u.client.ListMonitors()
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">for _, monitor := range monitors </span><span class="cov0" title="0">{
+                labels := map[string]string{
+                        "id":                monitor.ID,
+                        "pronouncable_name": monitor.PronounceableName,
+                        "url":               monitor.URL,
+                }
+                u.betterStackMonitorStatus.With(labels).Set(statusCodes[monitor.Status])
+        }</span>
+        <span class="cov0" title="0">return nil</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
