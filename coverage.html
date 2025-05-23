@@ -83,9 +83,8 @@ import (
 
         "github.com/PDOK/betterstack-exporter/internal/betterstack"
         "github.com/PDOK/betterstack-exporter/internal/metrics"
-        "github.com/go-co-op/gocron/v2"
-        "github.com/google/uuid"
         "github.com/iancoleman/strcase"
+        "github.com/prometheus/client_golang/prometheus"
         "github.com/prometheus/client_golang/prometheus/promhttp"
         "github.com/urfave/cli/v2"
 )
@@ -139,32 +138,17 @@ func main() <span class="cov0" title="0">{
                 }
                 client := betterstack.NewClient(config)
                 metricsUpdater := metrics.NewUpdater(client)
-                scheduler, err := gocron.NewScheduler()
-                if err != nil </span><span class="cov0" title="0">{
-                        return err
-                }</span>
-                <span class="cov0" title="0">_, err = scheduler.NewJob(
-                        gocron.DurationJob(time.Second*time.Duration(c.Int(ScrapeIntervalFlag))), // default: check monitors every minute
-                        gocron.NewTask(metricsUpdater.UpdatePromMetrics),
-                        gocron.WithName("updating metrics"),
-                        gocron.WithSingletonMode(gocron.LimitModeReschedule),
-                        gocron.WithStartAt(gocron.WithStartImmediately()),
-                        gocron.WithEventListeners(
-                                gocron.AfterJobRunsWithError(func(jobID uuid.UUID, jobName string, err error) </span><span class="cov0" title="0">{
-                                        log.Printf("%s (%s) errored: %s", jobName, jobID, err.Error())
-                                }</span>)))
-                <span class="cov0" title="0">if err != nil </span><span class="cov0" title="0">{
-                        return err
-                }</span>
-                <span class="cov0" title="0">scheduler.Start()
+                prometheus.MustRegister(metricsUpdater)
 
+                bindAddress := c.String(BindAddressFlag)
                 http.Handle("/metrics", promhttp.Handler())
                 server := &amp;http.Server{
-                        Addr:              c.String(BindAddressFlag),
+                        Addr:              bindAddress,
                         ReadHeaderTimeout: 10 * time.Second,
                 }
-                return server.ListenAndServe()</span>
-        }
+                log.Printf("listening on %s", bindAddress)
+                return server.ListenAndServe()
+        }</span>
 
         <span class="cov0" title="0">err := app.Run(os.Args)
         if err != nil </span><span class="cov0" title="0">{
@@ -339,9 +323,10 @@ func (m MonitorListResponse) next(client Client) (*MonitorListResponse, error) <
 		<pre class="file" id="file2" style="display: none">package metrics
 
 import (
+        "log"
+
         "github.com/PDOK/betterstack-exporter/internal/betterstack"
         "github.com/prometheus/client_golang/prometheus"
-        "github.com/prometheus/client_golang/prometheus/promauto"
 )
 
 var (
@@ -357,41 +342,52 @@ var (
 
 type Updater struct {
         client                   betterstack.Client
-        betterStackMonitorStatus *prometheus.GaugeVec
+        BetterStackMonitorStatus *prometheus.GaugeVec
 }
 
 func NewUpdater(client betterstack.Client) *Updater <span class="cov0" title="0">{
-        betterStackMonitorStatus := promauto.NewGaugeVec(
+        betterStackMonitorStatus := prometheus.NewGaugeVec(
                 prometheus.GaugeOpts{
-                        Name: "betterstack_monitor_status",
-                        Help: "The current status of the check (0: down, 1: maintenance, 2: up, 3: paused, 4: pending, 5: validating)",
+                        Namespace: "betterstack",
+                        Name:      "monitor_status",
+                        Help:      "The current status of the check (0: down, 1: maintenance, 2: up, 3: paused, 4: pending, 5: validating)",
                 },
                 []string{
                         "id",
-                        "pronouncable_name",
+                        "pronounceable_name",
                         "url",
                 },
         )
         return &amp;Updater{
                 client:                   client,
-                betterStackMonitorStatus: betterStackMonitorStatus,
+                BetterStackMonitorStatus: betterStackMonitorStatus,
         }
 }</span>
 
-func (u *Updater) UpdatePromMetrics() error <span class="cov0" title="0">{
+func (u *Updater) Describe(ch chan&lt;- *prometheus.Desc) <span class="cov0" title="0">{
+        u.BetterStackMonitorStatus.Describe(ch)
+}</span>
+
+func (u *Updater) Collect(ch chan&lt;- prometheus.Metric) <span class="cov0" title="0">{
+        u.UpdatePromMetrics()
+        u.BetterStackMonitorStatus.Collect(ch)
+}</span>
+
+func (u *Updater) UpdatePromMetrics() <span class="cov0" title="0">{
+        log.Println("start updating uptime metrics")
         monitors, err := u.client.ListMonitors()
         if err != nil </span><span class="cov0" title="0">{
-                return err
+                log.Fatal(err)
         }</span>
         <span class="cov0" title="0">for _, monitor := range monitors </span><span class="cov0" title="0">{
                 labels := map[string]string{
-                        "id":                monitor.ID,
-                        "pronouncable_name": monitor.PronounceableName,
-                        "url":               monitor.URL,
+                        "id":                 monitor.ID,
+                        "pronounceable_name": monitor.PronounceableName,
+                        "url":                monitor.URL,
                 }
-                u.betterStackMonitorStatus.With(labels).Set(statusCodes[monitor.Status])
+                u.BetterStackMonitorStatus.With(labels).Set(statusCodes[monitor.Status])
         }</span>
-        <span class="cov0" title="0">return nil</span>
+        <span class="cov0" title="0">log.Println("finished updating uptime metrics")</span>
 }
 </pre>
 		
