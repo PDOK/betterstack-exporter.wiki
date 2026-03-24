@@ -192,7 +192,7 @@ type MonitorListResponse struct {
                 ID         string `json:"id"`
                 Attributes *struct {
                         URL               string `json:"url"`
-                        PronounceableName string `json:"pronounceable_name"`
+                        PronounceableName string `json:"pronounceable_name"` //nolint:tagliatelle
                         Status            string `json:"status"`
                 } `json:"attributes"`
         } `json:"data"`
@@ -215,6 +215,32 @@ func NewClient(config Config) Client <span class="cov0" title="0">{
                 config:     config,
                 httpClient: &amp;http.Client{Timeout: time.Duration(5) * time.Minute},
         }</span>
+}
+
+func (c Client) ListMonitors() ([]Monitor, error) <span class="cov0" title="0">{
+        result := []Monitor{}
+        monitors, err := c.listMonitors()
+        if err != nil </span><span class="cov0" title="0">{
+                return []Monitor{}, err
+        }</span>
+        <span class="cov0" title="0">for </span><span class="cov0" title="0">{
+                for _, monitor := range monitors.Data </span><span class="cov0" title="0">{
+                        result = append(result, Monitor{
+                                ID:                monitor.ID,
+                                PronounceableName: monitor.Attributes.PronounceableName,
+                                URL:               monitor.Attributes.URL,
+                                Status:            monitor.Attributes.Status,
+                        })
+                }</span>
+                <span class="cov0" title="0">if !monitors.hasNext() </span><span class="cov0" title="0">{
+                        break</span> // exit infinite loop
+                }
+                <span class="cov0" title="0">monitors, err = monitors.next(c)
+                if err != nil </span><span class="cov0" title="0">{
+                        return []Monitor{}, err
+                }</span>
+        }
+        <span class="cov0" title="0">return result, nil</span>
 }
 
 func (c Client) execRequest(req *http.Request, expectedStatus int) (*http.Response, error) <span class="cov0" title="0">{
@@ -255,32 +281,6 @@ func (c Client) listMonitors() (*MonitorListResponse, error) <span class="cov0" 
                 return nil, err
         }</span>
         <span class="cov0" title="0">return &amp;monitors, nil</span>
-}
-
-func (c Client) ListMonitors() ([]Monitor, error) <span class="cov0" title="0">{
-        result := []Monitor{}
-        monitors, err := c.listMonitors()
-        if err != nil </span><span class="cov0" title="0">{
-                return []Monitor{}, err
-        }</span>
-        <span class="cov0" title="0">for </span><span class="cov0" title="0">{
-                for _, monitor := range monitors.Data </span><span class="cov0" title="0">{
-                        result = append(result, Monitor{
-                                ID:                monitor.ID,
-                                PronounceableName: monitor.Attributes.PronounceableName,
-                                URL:               monitor.Attributes.URL,
-                                Status:            monitor.Attributes.Status,
-                        })
-                }</span>
-                <span class="cov0" title="0">if !monitors.hasNext() </span><span class="cov0" title="0">{
-                        break</span> // exit infinite loop
-                }
-                <span class="cov0" title="0">monitors, err = monitors.next(c)
-                if err != nil </span><span class="cov0" title="0">{
-                        return []Monitor{}, err
-                }</span>
-        }
-        <span class="cov0" title="0">return result, nil</span>
 }
 
 func (m MonitorListResponse) hasNext() bool <span class="cov0" title="0">{
