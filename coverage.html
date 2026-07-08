@@ -372,7 +372,10 @@ func (u *Updater) UpdatePromMetrics() <span class="cov0" title="0">{
         if err != nil </span><span class="cov0" title="0">{
                 log.Fatal(err)
         }</span>
-        <span class="cov0" title="0">for _, monitor := range monitors </span><span class="cov0" title="0">{
+
+        <span class="cov0" title="0">u.BetterStackMonitorStatus.Reset()
+
+        for _, monitor := range monitors </span><span class="cov0" title="0">{
                 labels := map[string]string{
                         "id":                 monitor.ID,
                         "pronounceable_name": monitor.PronounceableName,
